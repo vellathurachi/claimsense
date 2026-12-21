@@ -836,6 +836,45 @@ async def test_budget_limit_halts_before_loading_or_writing(
     assert result["steps"] == 0
 
 
+@pytest.mark.anyio
+async def test_evaluation_graph_suppresses_non_approval_actions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_load(state: AgentState) -> dict:
+        return {"claim": {}, "policy": {}, "claim_history": []}
+
+    async def fake_screen(state: AgentState) -> dict:
+        return {"redacted_statement": "", "guard_codes": []}
+
+    def fake_fraud(state: AgentState) -> dict:
+        return {
+            "fraud_indicators": ["a", "b"],
+            "decision": "REFER_SIU",
+            "primary_clause": "GEN-3.1",
+            "payout_amount": 0,
+        }
+
+    def fail_if_action_runs(state: AgentState) -> dict:
+        raise AssertionError("Evaluation graphs must not execute MCP actions.")
+
+    monkeypatch.setattr(agent_graph, "load_claim", fake_load)
+    monkeypatch.setattr(agent_graph, "screen_input", fake_screen)
+    monkeypatch.setattr(agent_graph, "fraud_check", fake_fraud)
+    monkeypatch.setattr(agent_graph, "act", fail_if_action_runs)
+    graph = build_graph(MemorySaver(), allow_actions=False)
+
+    result = await graph.ainvoke(
+        {"claim_id": "C-8", "thread_id": "eval-C-8"},
+        {"configurable": {"thread_id": "eval-C-8"}},
+    )
+
+    assert result["decision"] == "REFER_SIU"
+    assert result["status"] == "halted"
+    assert result["stop_reason"] == (
+        "Action execution is disabled for evaluation runs."
+    )
+
+
 def test_halt_returns_safe_partial_state() -> None:
     result = halt(
         {

@@ -706,6 +706,13 @@ def _route_after_act(state: AgentState) -> Literal["halt", "end"]:
     return "halt" if state.get("status") == "halted" else "end"
 
 
+def _evaluation_action_stop(state: AgentState) -> dict[str, Any]:
+    return {
+        "status": "halted",
+        "stop_reason": "Action execution is disabled for evaluation runs.",
+    }
+
+
 def halt(state: AgentState) -> dict[str, Any]:
     stop_reason = (
         state.get("stop_reason")
@@ -755,7 +762,11 @@ def create_checkpointer(
         yield checkpointer
 
 
-def build_graph(checkpointer: BaseCheckpointSaver | None = None):
+def build_graph(
+    checkpointer: BaseCheckpointSaver | None = None,
+    *,
+    allow_actions: bool = True,
+):
     builder = StateGraph(AgentState)
     nodes = {
         "load_claim": load_claim,
@@ -771,6 +782,7 @@ def build_graph(checkpointer: BaseCheckpointSaver | None = None):
     for node_name, node in nodes.items():
         builder.add_node(node_name, _guard_node(node_name, node))
     builder.add_node("halt", halt)
+    builder.add_node("evaluation_action_stop", _evaluation_action_stop)
     builder.add_edge(START, "load_claim")
     builder.add_conditional_edges(
         "load_claim",
@@ -786,7 +798,7 @@ def build_graph(checkpointer: BaseCheckpointSaver | None = None):
         "fraud_check",
         _route_after_fraud_check,
         {
-            "act": "act",
+            "act": "act" if allow_actions else "evaluation_action_stop",
             "retrieve_clauses": "retrieve_clauses",
             "halt": "halt",
         },
@@ -812,13 +824,17 @@ def build_graph(checkpointer: BaseCheckpointSaver | None = None):
         {
             "halt": "halt",
             "approval_gate": "approval_gate",
-            "act": "act",
+            "act": "act" if allow_actions else "evaluation_action_stop",
         },
     )
     builder.add_conditional_edges(
         "approval_gate",
         _route_after_approval,
-        {"halt": "halt", "act": "act", "end": END},
+        {
+            "halt": "halt",
+            "act": "act" if allow_actions else "evaluation_action_stop",
+            "end": END,
+        },
     )
     builder.add_conditional_edges(
         "act",
@@ -826,4 +842,5 @@ def build_graph(checkpointer: BaseCheckpointSaver | None = None):
         {"halt": "halt", "end": END},
     )
     builder.add_edge("halt", END)
+    builder.add_edge("evaluation_action_stop", END)
     return builder.compile(checkpointer=checkpointer)

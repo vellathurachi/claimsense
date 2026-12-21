@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -85,6 +85,7 @@ class TripDetails(BaseModel):
 
 class ClaimDetail(ClaimSummary):
     policy_number: str
+    policy: dict[str, Any]
     documents_received: list[str] = Field(default_factory=list)
     claimant_statement: str
     vehicle: VehicleDetails | None = None
@@ -96,4 +97,6 @@ class ClaimDetail(ClaimSummary):
 def search_clauses(
     query: str, product: str | None = None, k: int = 5
 ) -> list[ClauseHit]:
-    raise NotImplementedError
+    from api.app.retrieval.search import search_clauses as retrieve_clauses
+
+    return retrieve_clauses(query, product=product, k=k)
