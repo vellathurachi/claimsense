@@ -1,0 +1,21 @@
+# ClaimSense repository rules
+
+- Project: ClaimSense, an insurance claims triage copilot for Aster General Insurance.
+- Stack:
+  - Python 3.11+ with FastAPI, Pydantic v2, LangGraph, SQLite checkpointer, and the MCP Python SDK streamable HTTP transport.
+  - React 19, TypeScript, Vite.
+  - Docker Compose.
+- Never read `ground_truth.jsonl` or `customers.json` in runtime code, API handlers, MCP tools, or prompts.
+- Perform fraud checks (GEN-3.1) and settlement calculations (MOTOR/HOME/TRAVEL) in deterministic Python code. Never delegate these calculations or decisions to the LLM.
+- Redact PII before calling the LLM. Never log PII.
+- Use these environment variables:
+  - `OPENAI_API_KEY`
+  - `LLM_MODEL` (default: `gpt-4o-mini`)
+  - `LLM_BASE_URL`
+  - `DATA_DIR`
+  - `MCP_URL`
+  - `MCP_READ_TOKEN`
+  - `MCP_DECIDE_TOKEN`
+  - `CHECKPOINT_DB`
+  - `MAX_STEPS`
+  - `MAX_COST_USD_PER_CLAIM`
