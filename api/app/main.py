@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.app.agent.graph import build_graph, create_checkpointer
+from api.app.agent.graph import build_graph, create_async_checkpointer
 from api.app.routes.claims import router as claims_router
 
 load_dotenv()
@@ -34,7 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.metrics = _new_metrics()
     app.state.metrics_lock = asyncio.Lock()
     app.state.evaluation_threads = set()
-    with create_checkpointer() as checkpointer:
+    async with create_async_checkpointer() as checkpointer:
         app.state.graph = build_graph(checkpointer)
         app.state.evaluation_graph = build_graph(
             checkpointer, allow_actions=False

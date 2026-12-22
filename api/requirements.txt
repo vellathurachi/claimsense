@@ -4,6 +4,7 @@ pydantic
 langgraph
 langchain-openai
 langgraph-checkpoint-sqlite
+aiosqlite
 mcp
 httpx
 python-dotenv

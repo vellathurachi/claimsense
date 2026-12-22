@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import time
 import uuid
@@ -19,6 +20,8 @@ from api.app.contracts import (
     ClaimSummary,
     TriageResult,
 )
+
+_LOGGER = logging.getLogger(__name__)
 from api.app.guards.guards import redact_pii
 
 router = APIRouter()
@@ -353,8 +356,17 @@ async def _stream_graph(
                     ),
                 }
     except Exception as error:
+        _LOGGER.exception("Triage execution failed")
+        error_message = "Triage execution failed."
+        if isinstance(error, RuntimeError):
+            known_configuration_errors = (
+                "OPENAI_API_KEY is not configured.",
+                "LLM_MODEL is not configured.",
+            )
+            if str(error) in known_configuration_errors:
+                error_message = f"Triage execution failed: {error}"
         error_payload = {
-            "message": "Triage execution failed.",
+            "message": error_message,
             "retryable": isinstance(
                 error,
                 (
@@ -366,7 +378,7 @@ async def _stream_graph(
             ),
         }
         state["status"] = "halted"
-        state["stop_reason"] = "Triage execution failed."
+        state["stop_reason"] = error_message
 
     if error_payload is not None:
         yield _event("error", error_payload)

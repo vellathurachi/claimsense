@@ -4,13 +4,14 @@ import json
 import logging
 import math
 import os
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Any, Generator, Literal, TypedDict
+from typing import Any, AsyncIterator, Generator, Literal, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.errors import GraphBubbleUp
 from langgraph.types import interrupt
 from mcp import ClientSession
@@ -656,9 +657,17 @@ def _guard_node(node_name: str, node: Any) -> Any:
                 node_name,
                 type(error).__name__,
             )
+            known_configuration_errors = (
+                "OPENAI_API_KEY is not configured.",
+                "LLM_MODEL is not configured.",
+            )
+            if isinstance(error, RuntimeError) and str(error) in known_configuration_errors:
+                stop_reason = str(error)
+            else:
+                stop_reason = f"{node_name} failed ({type(error).__name__})."
             return {
                 "status": "halted",
-                "stop_reason": f"{node_name} failed ({type(error).__name__}).",
+                "stop_reason": stop_reason,
             }
         return {**updates, "steps": state.get("steps", 0) + 1}
 
@@ -759,6 +768,26 @@ def create_checkpointer(
 
     with SqliteSaver.from_conn_string(connection_string) as checkpointer:
         checkpointer.setup()
+        yield checkpointer
+
+
+@asynccontextmanager
+async def create_async_checkpointer(
+    checkpoint_db: str | Path | None = None,
+) -> AsyncIterator[AsyncSqliteSaver]:
+    configured_path = (
+        checkpoint_db
+        if checkpoint_db is not None
+        else os.environ.get("CHECKPOINT_DB", "./checkpoints.sqlite")
+    )
+    connection_string = str(configured_path)
+    if connection_string != ":memory:":
+        path = Path(connection_string).expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        connection_string = str(path)
+
+    async with AsyncSqliteSaver.from_conn_string(connection_string) as checkpointer:
+        await checkpointer.setup()
         yield checkpointer
 
 
